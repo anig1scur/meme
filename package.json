@@ -21,7 +21,6 @@
     "@lucide/svelte": "^0.484.0",
     "@neodrag/svelte": "^2.3.2",
     "@threlte/core": "^8.0.1",
-    "@threlte/extras": "^9.0.2",
     "cssnano": "^7.0.6",
     "d3": "^7.9.0",
     "dotenv": "^16.4.7",

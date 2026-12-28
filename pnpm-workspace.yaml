@@ -1,0 +1,8 @@
+packages:
+  - .
+
+# pnpm stops the install until every dependency with an install script has been
+# decided on. The build works without these, so they stay switched off.
+allowBuilds:
+  '@parcel/watcher': false
+  esbuild: false
