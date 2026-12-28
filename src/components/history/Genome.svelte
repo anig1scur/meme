@@ -311,16 +311,17 @@
     .words {
       width: 100%;
       padding: 2.5rem max(1.375rem, calc(50vw - 17rem)) 4.5rem;
-      background: linear-gradient(#4fd0c0, #128089);
+      background: linear-gradient(#4fd0c0 0.75rem, #128089);
     }
     .words::before {
       content: '';
       position: absolute;
       left: 0;
       right: 0;
-      bottom: calc(100% - 1px);
-      height: 2.75rem;
-      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 44' preserveAspectRatio='none'%3E%3Cpath d='M0 26C50 2 92 4 142 18s96 20 142 4 74-20 106-8v30H0z' fill='%2317170f'/%3E%3Cpath d='M0 31C52 9 92 9 142 24s98 21 142 6 74-19 106-11v25H0z' fill='%234fd0c0'/%3E%3C/svg%3E")
+      /* Reaches well into the slope below, so no seam shows. */
+      bottom: calc(100% - 0.5rem);
+      height: 3.25rem;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 44' preserveAspectRatio='none'%3E%3Cpath d='M0 26C50 2 92 4 142 18s96 20 142 4 74-20 106-8v26H0z' fill='%2317170f'/%3E%3Cpath d='M0 31C52 9 92 9 142 24s98 21 142 6 74-19 106-11v25H0z' fill='%234fd0c0'/%3E%3C/svg%3E")
         0 0 / 100% 100%;
     }
     h2 {
