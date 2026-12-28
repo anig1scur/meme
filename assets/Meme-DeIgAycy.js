@@ -1,0 +1,1 @@
+import{t as a,C as s,A as o,n as i}from"./index-BF6_h9Lo.js";import{F as n}from"./Footer-BOlbO8IO.js";var f=a('<div class="flex items-center justify-center h-screen"><h1 class="font-routedgothic text-4xl">Meme</h1></div> <!>',1);function l(t){var e=f(),r=s(o(e),2);n(r),i(t,e)}export{l as default};

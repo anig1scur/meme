@@ -1,0 +1,1 @@
+import{t as e,n as r}from"./index-BF6_h9Lo.js";var a=e('<footer class="relative font-routedgothic mb-4"><div class="text-xs font-normal text-gray-500 relative text-center z-5"></div></footer>');function s(t){var o=a();r(t,o)}export{s as F};
