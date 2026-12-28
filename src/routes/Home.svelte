@@ -44,7 +44,8 @@
     {id: 'alignment', component: AlignmentChart, enter: 'split', enterFor: 0.5},
     // Draws its own way in, over the scene before.
     {id: 'coinage', component: Coinage, enter: 'cut', enterFor: 0.5, overlap: 0.5},
-    {id: 'gene-scene', component: Origin, enter: 'fade', enterFor: 0.3},
+    // Its first picture is the last one of the scene before.
+    {id: 'gene-scene', component: Origin, enter: 'cut', enterFor: 0.01},
     {id: 'forwarded', component: Forwarded, enter: 'rise', enterFor: 0.35},
     {id: 'desktop-scene', component: Pc, enter: 'corner', enterFor: 0.7, overlap: 0.35},
     {id: 'forum', component: Forum, enter: 'dialup', enterFor: 0.55},

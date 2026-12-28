@@ -43,6 +43,11 @@ const SLIPS = {
   '111100': ['мем', 'teal'],
   '000101': ['meem', 'bone'],
 };
+// The background of Origin.svelte, and how far below the middle its drawing of the
+// word sits, in widths of the word: (36 / 142 - 0.41 / 2).
+const PAGE = ['#f7fff5', '#d6eed0'];
+const SINK = 36 / 142 - 0.205;
+
 const GENERATIONS = 6;
 const HOME = '001111'; // the cell the camera ends up in
 
@@ -73,6 +78,9 @@ function place(path, view) {
   return {x: path ? x + w / 2 : view.first.x, y: path ? y + h / 2 : view.first.y, a, b};
 }
 
+// From the middle of a cell down to the feet of the letters. The next scene picks
+// "meme" up exactly where this one leaves it, so scripts/letter_morph.py knows it too.
+const BASELINE = 0.3145;
 const widths = new Map();
 function wordWidth(ink, word) {
   if (!widths.has(word)) {
@@ -91,9 +99,8 @@ function write(ink, word, x, y, size, color, alpha = 1) {
   ink.globalAlpha = alpha;
   ink.font = `${/[^\u0000-\u024f]/.test(word) ? '900 ' : ''}${size}px ${LETTERS}`;
   ink.textAlign = 'center';
-  ink.textBaseline = 'middle';
   ink.fillStyle = color;
-  ink.fillText(word, x, y - size * 0.03);
+  ink.fillText(word, x, y + size * BASELINE);
   ink.globalAlpha = 1;
 }
 
@@ -376,15 +383,17 @@ export function draw(ink, view, state, time) {
   const wordNow = sizeOf(ink, 'meme', target.a, target.b) * wordWidth(ink, 'meme');
   const wordThen = view.upright ? Math.min(w * 0.84, h * 0.75) : Math.min(w * 0.54, h * 0.9, 960);
   const zoom = (wordThen / wordNow) ** dive;
-  ink.save();
-  if (dive > 0) {
+  const camera = () => {
+    if (dive <= 0) return;
     const k = zoom === 1 ? 0 : (1 - 1 / zoom) / (1 - wordNow / wordThen);
     const fx = mix(w / 2, target.x, k);
     const fy = mix(h / 2, target.y, k);
-    ink.translate(w / 2, h / 2 + wordThen * 0.048 * dive);
+    ink.translate(w / 2, h / 2 + wordThen * SINK * dive);
     ink.scale(zoom, zoom);
     ink.translate(-fx, -fy);
-  }
+  };
+  ink.save();
+  camera();
 
   const n = Math.min(GENERATIONS - 1, Math.floor(state.generation));
   const t = state.generation - n;
@@ -455,6 +464,19 @@ export function draw(ink, view, state, time) {
     me.paint = blend(me.paint, PAINT.leaf, part(dive, 0.6, 0.95));
     const big = {...me, a: mix(me.a, (w / zoom) * 1.1, swell), b: mix(me.b, (full / zoom) * 1.1, swell)};
     single(ink, big, me.paint, time, edge, 1 - part(dive, 0.5, 0.85));
+    // The inside of the cell settles into the page of the next scene.
+    const settled = part(dive, 0.7, 1);
+    if (settled > 0) {
+      ink.restore();
+      const page = ink.createLinearGradient(0, 0, 0, full);
+      PAGE.forEach((color, i) => page.addColorStop(i, color));
+      ink.globalAlpha = settled;
+      ink.fillStyle = page;
+      ink.fillRect(0, 0, w, full);
+      ink.globalAlpha = 1;
+      ink.save();
+      camera();
+    }
     label(me, null, 'x');
   }
   ink.restore();

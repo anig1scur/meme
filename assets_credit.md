@@ -6,3 +6,5 @@
    1. https://github.com/googlefonts/AntonFont
 4. Caprasimo, the lettering of 1976 and of the ending (SIL Open Font License 1.1)
    1. https://github.com/docrepair-fonts/caprasimo-fonts
+5. Dela Gothic One, the capsule machine on the Random page (SIL Open Font License 1.1)
+   1. https://github.com/syakuzen/DelaGothic

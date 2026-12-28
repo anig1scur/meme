@@ -21,20 +21,21 @@
     const tl = gsap.timeline({defaults: {ease: 'none'}});
     const over = Math.max(0, page.scrollHeight - height);
 
-    tl.add(morph.build(), 0.1);
-    tl.to(dna, {y: -height * 1.1, rotate: 30, duration: 0.7, ease: 'power1.in'}, 1.35);
+    // Starts from the last picture of 1976, so there is nothing to fade in.
+    tl.add(morph.build(), 0);
+    tl.to(dna, {y: -height * 1.1, rotate: 30, duration: 0.7, ease: 'power1.in'}, 2.1);
 
-    tl.fromTo(book, {y: height}, {y: 0, duration: 0.65, ease: 'power1.out'}, 1.55);
+    tl.fromTo(book, {y: height}, {y: 0, duration: 0.65, ease: 'power1.out'}, 2.3);
     tl.fromTo(
       tilt,
       {scale: 0.7, rotateX: 3, rotateY: -25},
       {scale: 1, rotateX: 0, rotateY: 12, duration: 0.65, ease: 'power1.out'},
-      1.55,
+      2.3,
     );
-    tl.fromTo(title, {opacity: 0, y: 60}, {opacity: 1, y: 0, duration: 0.3, ease: 'power1.out'}, 1.95);
-    tl.fromTo(quote, {opacity: 0, y: 30}, {opacity: 1, y: 0, duration: 0.25, ease: 'power1.out'}, 2.1);
-    tl.fromTo(desc, {opacity: 0, y: 30}, {opacity: 1, y: 0, duration: 0.25, ease: 'power1.out'}, 2.25);
-    if (over) tl.fromTo(page, {y: 0}, {y: -over, duration: over / height + 0.15}, 2.7);
+    tl.fromTo(title, {opacity: 0, y: 60}, {opacity: 1, y: 0, duration: 0.3, ease: 'power1.out'}, 2.7);
+    tl.fromTo(quote, {opacity: 0, y: 30}, {opacity: 1, y: 0, duration: 0.25, ease: 'power1.out'}, 2.85);
+    tl.fromTo(desc, {opacity: 0, y: 30}, {opacity: 1, y: 0, duration: 0.25, ease: 'power1.out'}, 3);
+    if (over) tl.fromTo(page, {y: 0}, {y: -over, duration: over / height + 0.15}, 3.45);
     tl.to({}, {duration: 0.45});
     return tl;
   }
