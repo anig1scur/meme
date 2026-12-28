@@ -12,7 +12,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: 'inline',
       workbox: {
-        globPatterns: ['**/*.{js,css,svg,webp}'],
+        globPatterns: ['**/*.{js,css,svg}'],
         cleanupOutdatedCaches: true
       },
       manifest: {

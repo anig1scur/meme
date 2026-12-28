@@ -1,6 +1,10 @@
 <script lang="ts">
   import CursorFollower from '../CursorFollower.svelte';
   import {onMount} from 'svelte';
+  import sizes from '../../assets/meme_sizes.json';
+
+  const base = import.meta.env.BASE_URL;
+  const hasMouse = window.matchMedia('(pointer: fine)').matches;
 
   let memeData = [];
   let commonWords = [
@@ -87,7 +91,7 @@
   }
 
   function randomFontSize(baseSize = 16) {
-    return `text-[${baseSize + Math.floor(Math.random() * 4)}px]`;
+    return baseSize + Math.floor(Math.random() * 4);
   }
 
   function highlightRandomWords(text: string) {
@@ -141,119 +145,177 @@
     return customizedMeme[id];
   }
 
-  let observer;
+  const pageSize = 30;
+  let columnCount = 2;
+  let width = 0;
+  let shown = 0;
+  let sentinel;
 
-  function setupIntersectionObserver() {
-    observer = new IntersectionObserver((entries) => {}, {
-      root: null,
-      rootMargin: '200px',
-      threshold: 0.01,
-    });
+  const columnsFor = (w) => (w >= 1280 ? 5 : w >= 1024 ? 4 : w >= 640 ? 3 : 2);
+  $: columnCount = columnsFor(width);
+
+  /*
+   * Every card goes to the column that is shortest so far. Heights are worked
+   * out from the picture's size and the length of the text, so cards never
+   * change place once they are there, whatever order the pictures load in.
+   */
+  function estimate(meme, columnWidth) {
+    const [w, h] = sizes[meme.image] ?? [16, 9];
+    const lines = ((meme.about?.length ?? 0) * 7.6) / columnWidth;
+    return (columnWidth * h) / w + lines * 23 + 210;
   }
 
-  let loadedMemes = [];
-  let pageSize = 20;
-  let currentPage = 0;
+  $: columns = arrange(memeData.slice(0, shown), columnCount, width);
 
-  function loadMoreMemes() {
-    const startIndex = currentPage * pageSize;
-    const endIndex = startIndex + pageSize;
-    const newMemes = memeData.slice(startIndex, endIndex);
-
-    if (newMemes.length > 0) {
-      loadedMemes = [...loadedMemes, ...newMemes];
-      currentPage++;
+  function arrange(memes, count, w) {
+    const result = Array.from({length: count}, () => ({height: 0, memes: []}));
+    for (const meme of memes) {
+      const shortest = result.reduce((a, b) => (b.height < a.height ? b : a));
+      shortest.memes.push(meme);
+      shortest.height += estimate(meme, w / count - 20);
     }
+    return result;
   }
 
-  onMount(async () => {
-    setupIntersectionObserver();
-
-    const response = await fetch('./meme_details.json');
-    memeData = await response.json();
-
-    loadMoreMemes();
-
-    const scrollHandler = () => {
-      if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 1000) {
-        loadMoreMemes();
-      }
-    };
-
-    window.addEventListener('scroll', scrollHandler);
-
-    return () => {
-      window.removeEventListener('scroll', scrollHandler);
-      observer.disconnect();
-    };
-  });
-
-  function handleElementVisible(node, meme) {
-    const id = meme.image || meme.name;
-    node.dataset.memeId = id;
-    observer.observe(node);
-
-    return {
-      destroy() {
-        observer.unobserve(node);
+  onMount(() => {
+    // Well ahead of the reader, so a fast flick does not run out of page.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) more();
       },
+      {rootMargin: '3000px 0px'},
+    );
+    const more = () => {
+      if (shown >= memeData.length) return;
+      shown += pageSize;
+      // Observe again: it only reports changes, and one page may not be enough.
+      observer.unobserve(sentinel);
+      requestAnimationFrame(() => sentinel && observer.observe(sentinel));
     };
-  }
+
+    fetch(`${base}meme_details.json`)
+      .then((response) => response.json())
+      .then((memes) => {
+        memeData = memes;
+        shown = pageSize;
+        observer.observe(sentinel);
+      });
+
+    return () => observer.disconnect();
+  });
 </script>
 
-{#if !navigator.userAgent.includes('Mobile')}
+{#if hasMouse}
   <CursorFollower />
 {/if}
 
 <div
-  class="font-routedgothic mt-12 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 md:gap-4 p-2 md:p-6 overflow-x-hidden"
+  class="wall font-routedgothic"
+  bind:clientWidth={width}
+  style:--columns={columnCount}
 >
-  {#each Array(5) as _, index}
-    <div class="flex flex-col">
-      {#each loadedMemes.filter((_, i) => i % 5 === index) as meme}
+  {#each columns as column}
+    <div class="min-w-0">
+      {#each column.memes as meme}
         {@const customize = getCustomizedMeme(meme)}
-        <div
-          class="h-fit relative"
-          use:handleElementVisible={meme}
-        >
+        <article>
           <img
             loading="lazy"
-            src={'top/images/' + meme.image}
+            decoding="async"
+            src={`${base}top/images/${meme.image}`}
             alt={meme.name}
-            class="w-full h-auto object-cover mb-2 aspect-auto"
+            width={sizes[meme.image]?.[0]}
+            height={sizes[meme.image]?.[1]}
           />
-          <div class="pb-8 relative">
-            <h3 class={'text-xl font-semibold text-gray-800 flex items-center ' + customize.fontSize}>
-              <span class={customize.nameColor + ' ' + customize.nameItalic + ' ' + customize.nameBold}
-                >{meme.name}</span
-              >
-              <span class="ml-2">{customize.randomChar}</span>
-            </h3>
-            {#if meme.about}
-              <p class="text-gray-600 mt-2 relative text-base">
-                {@html customize.highlightedAbout}
-                {@html customize.randomGraffiti}
-              </p>
-            {/if}
-            <p class="mt-4 text-sm text-gray-500">{meme.year} &nbsp; | &nbsp; {meme.origin}</p>
-            <p class="mt-2 text-sm font-semibold">{meme.type}</p>
+          <h2
+            class="font-semibold text-gray-800"
+            style:font-size="{customize.fontSize / 16}rem"
+          >
+            <span class={customize.nameColor + ' ' + customize.nameItalic + ' ' + customize.nameBold}>{meme.name}</span>
+            <span
+              class="whitespace-nowrap"
+              aria-hidden="true">{customize.randomChar}</span
+            >
+          </h2>
+          {#if meme.about}
+            <p class="about">
+              {@html customize.highlightedAbout}
+              {@html customize.randomGraffiti}
+            </p>
+          {/if}
+          <p class="mt-3 text-sm text-gray-500">{meme.year} &nbsp;|&nbsp; {meme.origin}</p>
+          <p class="mt-1.5 text-sm font-semibold">{meme.type}</p>
+          <p class="links">
             <a
               href={meme.imgflip}
               target="_blank"
-              class="text-pink-500 hover:underline mt-2 block"
+              rel="noreferrer noopener">Imgflip</a
             >
-              Imgflip
-            </a>
             <a
               href={meme.link}
               target="_blank"
-              class="text-pink-500 hover:underline mt-2 block"
+              rel="noreferrer noopener">Know your meme</a
             >
-              Know your meme
-            </a>
-          </div>
-        </div>
+          </p>
+        </article>
       {/each}
     </div>
   {/each}
 </div>
+<div bind:this={sentinel}></div>
+
+<style>
+  .wall {
+    min-height: 100vh;
+    overflow-x: hidden;
+    overflow-x: clip;
+    padding: calc(var(--header) + 1.25rem) clamp(0.75rem, 1.8vw, 1.75rem) 2rem;
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    gap: clamp(0.875rem, 1.5vw, 1.5rem);
+  }
+  article {
+    position: relative;
+    padding-bottom: 2.25rem;
+    overflow-wrap: anywhere;
+  }
+  img {
+    width: 100%;
+    height: auto;
+    margin-bottom: 0.625rem;
+    background: #ece9e1;
+  }
+  h2 {
+    line-height: 1.3;
+  }
+  .about {
+    position: relative;
+    z-index: 0;
+    margin-top: 0.5rem;
+    line-height: 1.55;
+    color: #4b5563;
+    overflow-wrap: break-word;
+  }
+  .links {
+    margin-top: 0.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1rem;
+  }
+  .links a {
+    padding-block: 0.25rem;
+    color: #db2777;
+  }
+  @media (max-width: 639px) {
+    article {
+      font-size: 0.875rem;
+      padding-bottom: 1.75rem;
+    }
+    h2 {
+      font-size: 1.0625rem !important;
+    }
+    .about {
+      line-height: 1.5;
+    }
+  }
+</style>

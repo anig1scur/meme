@@ -1,44 +1,30 @@
 <script>
   import stats from '/public/meme_stats.json';
   import LineGraph from '../chart/LineGraph.svelte';
+  import Chapter from './Chapter.svelte';
+  import Pager from './Pager.svelte';
 
-  let _stats = stats.filter((item) => Array.isArray(item.trend));
-  let currentPage = 1;
   const itemsPerPage = 9;
   const total = 63;
-  const totalPages = Math.ceil(total / itemsPerPage);
+  const trending = stats.filter((item) => Array.isArray(item.trend)).slice(0, total);
 
-  const pagedData = () => {
-    return _stats.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-  };
-
-  const goto = (page) => {
-    if (page > 0 && page <= totalPages) {
-      currentPage = page;
-    }
-  };
+  let page = 0;
+  $: visible = trending.slice(page * itemsPerPage, (page + 1) * itemsPerPage);
 </script>
 
-<section class="visualization">
-  <div class="title">Google Trends of Memes Since 2004</div>
-  <div class="font-routedgothic grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-6">
-    {#each pagedData() as data, index}
+<Chapter title="Google Trends of Memes Since 2004">
+  <div class="grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-6 sm:gap-x-8 sm:gap-y-9">
+    {#each visible as data, index (data.name)}
       <LineGraph
         {data}
         {index}
       />
     {/each}
   </div>
-
-  <div class="flex justify-center space-x-4 my-6">
-    {#each Array(totalPages).fill(0) as _, pageIndex}
-      <button on:click={() => goto(pageIndex + 1)}>
-        <div
-          class="w-4 h-4 rounded-full border-2 border-green-600 {currentPage === pageIndex + 1
-            ? 'bg-green-600 bg-opacity-50'
-            : ''}"
-        ></div>
-      </button>
-    {/each}
-  </div>
-</section>
+  <Pager
+    pages={Math.ceil(trending.length / itemsPerPage)}
+    bind:current={page}
+    color="#16a34a"
+    label="Google Trends pages"
+  />
+</Chapter>

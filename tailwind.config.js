@@ -8,7 +8,7 @@ module.exports = {
   theme: {
     extend: {
       backgroundImage: {
-        'cat': "url('./assets/imgs/cat.png')",
+        'cat': "url('./assets/imgs/cat.webp')",
         'mail': "url('./assets/imgs/mail.svg')",
       },
       animation: {

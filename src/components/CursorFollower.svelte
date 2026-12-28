@@ -11,12 +11,21 @@
   }));
 
   const spacing = 25;
+  let moved = false;
   let mouse = {x: window.innerWidth / 2, y: window.innerHeight / 2};
 
   onMount(() => {
     const handleMouseMove = (event) => {
       mouse.x = event.clientX;
       mouse.y = event.clientY;
+      if (!moved) {
+        // Start at the pointer, not as a pile of letters mid-screen.
+        moved = true;
+        positions.forEach((position, i) => {
+          position.x = mouse.x - i * spacing;
+          position.y = mouse.y;
+        });
+      }
     };
 
     window.addEventListener('mousemove', handleMouseMove);
@@ -49,7 +58,9 @@
   }
 </script>
 
-<div class="fixed font-routedgothic text-2xl pointer-events-none z-10">
+<div
+  class:invisible={!moved}
+  class="fixed top-0 left-0 font-routedgothic text-2xl pointer-events-none z-10">
   {#each characters as char, i}
     <span
       bind:this={spans[i]}

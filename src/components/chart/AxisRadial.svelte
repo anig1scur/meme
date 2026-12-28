@@ -62,7 +62,7 @@
     <text
       text-anchor={anchor($config.x.length, i)}
       dy="0.35em"
-      class=" fill-gray-500 text-xs"
+      class="fill-gray-500 text-[11px]"
       transform="translate({labelPlacement * Math.cos(thisAngleSlice)}, {labelPlacement * Math.sin(thisAngleSlice)})"
       >{label}</text
     >

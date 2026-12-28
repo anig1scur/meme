@@ -1,28 +1,36 @@
 <script>
   export let text = 'The Selfish Gene';
-  export let className = 'title';
   export let strokeColor = '#768C3A';
 </script>
 
-<h1 class={`text-4xl font-bold flex space-x-3 items-end ${className}`}>
+<h2
+  class="font-georgia"
+  style:-webkit-text-stroke-color={strokeColor}
+>
   {#each text.toUpperCase().split(' ') as word}
-    <span class="flex items-end">
-      <span
-        class="text-7xl stroke"
-        style={`-webkit-text-stroke: 1.5px ${strokeColor};`}>{word[0]}</span
-      >
-      <span
-        class="text-5xl mb-[4px] stroke"
-        style={`-webkit-text-stroke: 1.5px ${strokeColor};`}>{word.slice(1)}</span
-      >
-    </span>
+    <span class="word"><span class="initial">{word[0]}</span>{word.slice(1)}</span>{' '}
   {/each}
-</h1>
+</h2>
 
 <style>
-  .stroke {
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
+  h2 {
+    font-size: calc(var(--u) * 3.3);
+    line-height: 1.15;
+    font-weight: 700;
+    color: #768c3a5a;
+    -webkit-text-stroke-width: 1.5px;
+  }
+  .word {
+    display: inline-block;
+    white-space: nowrap;
+  }
+  .initial {
+    font-size: 1.45em;
+  }
+  @media (orientation: portrait) {
+    h2 {
+      font-size: calc(var(--u) * 3.2);
+      -webkit-text-stroke-width: 1px;
+    }
   }
 </style>

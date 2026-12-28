@@ -1,5 +1,9 @@
 @import url(font.css);
 
+:root {
+  --header: 3rem;
+}
+
 html {
   line-height: 1.15;
   -webkit-text-size-adjust: 100%;
@@ -11,6 +15,7 @@ body {
   text-rendering: optimizeSpeed;
   line-height: 1.5;
   overflow-x: hidden;
+  overflow-x: clip;
   background-color: #fdfdfb;
 }
 
@@ -104,12 +109,4 @@ line.gridline {
 
 a {
   @apply hover:underline underline-offset-2;
-}
-
-section.visualization {
-  @apply flex flex-col items-center mb-24 ml-24 relative last-of-type:mb-6;
-}
-
-section.visualization .title {
-  @apply text-5xl text-zinc-700 font-bold font-icon w-36 leading-[1.48] italic absolute -left-48 text-center;
 }

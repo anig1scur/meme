@@ -2,24 +2,42 @@
   font-family: "RoutedGothic";
   src: url("./assets/fonts/RoutedGothic.woff");
   font-style: normal;
+  font-display: swap;
 }
 
 @font-face {
   font-family: "RoutedGothic";
   src: url("./assets/fonts/RoutedGothic-HalfItalic.woff");
   font-style: italic;
+  font-display: swap;
 }
-
 
 @font-face {
   font-family: "Icon";
   src: url("./assets/fonts/IconFont-Regular.woff2");
   font-style: normal;
+  font-display: swap;
 }
-
 
 @font-face {
   font-family: "vcr";
-  src: url("./assets/fonts//VCR_OSD_MONO.ttf");
+  src: url("./assets/fonts/VCR_OSD_MONO.ttf");
   font-style: normal;
+  font-display: swap;
+}
+
+/* Stands in for Impact, which phones do not have. */
+@font-face {
+  font-family: "Anton";
+  src: url("./assets/fonts/Anton.woff2");
+  font-style: normal;
+  font-display: swap;
+}
+
+/* The soft, heavy lettering of the 1970s, for the first and the last chapter. */
+@font-face {
+  font-family: "Caprasimo";
+  src: url("./assets/fonts/Caprasimo.woff2");
+  font-style: normal;
+  font-display: swap;
 }

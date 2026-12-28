@@ -1,203 +1,298 @@
 <script>
-  import {onMount} from 'svelte';
   import gsap from 'gsap';
-  import {ScrollTrigger} from 'gsap/ScrollTrigger';
-  import Title from '$assets/imgs/chronicle_of_meme.png';
   import Grass from '../misc/Grass.svelte';
+  import contagious from '$assets/imgs/characteristic/contagious.svg';
+  import intertextuality from '$assets/imgs/characteristic/intertextuality.svg';
+  import participatory from '$assets/imgs/characteristic/participatory.svg';
+  import relatable from '$assets/imgs/characteristic/relatable.svg';
+  import selfReplicating from '$assets/imgs/characteristic/selfreplicating.svg';
+  import symbolic from '$assets/imgs/characteristic/symbolic.svg';
 
-  gsap.registerPlugin(ScrollTrigger);
+  export let active = false;
 
-  const characters = Object.values(
-    import.meta.glob(['$assets/imgs/characteristic/**.svg'], {
-      eager: true,
-      as: 'url',
-    }),
+  // `wide` and `tall` are [left %, top %, width in --u] for a landscape and a
+  // portrait screen; `turn` is how far the sticker tilts as it floats up.
+  const traits = [
+    {src: contagious, name: 'Contagious', wide: [3, 58, 16], tall: [3, 41, 19], turn: -9},
+    {src: intertextuality, name: 'Intertextuality', wide: [17, 68, 16], tall: [48, 45, 19], turn: 8},
+    {src: participatory, name: 'Participatory', wide: [31, 77, 16], tall: [6, 56, 18], turn: -12},
+    {src: symbolic, name: 'Symbolic', wide: [51, 74, 12], tall: [55, 73, 13], turn: 10},
+    {src: selfReplicating, name: 'Self-replicating', wide: [64, 63, 16], tall: [5, 74, 18], turn: -6},
+    {src: relatable, name: 'Relatable', wide: [81, 62, 13], tall: [58, 57, 14], turn: 14},
+  ];
+
+  const files = Object.values(
+    import.meta.glob('$assets/imgs/figures/*.webp', {eager: true, query: '?url', import: 'default'}),
   );
+  // Height as a share of the screen, and a small lift so they do not line up.
+  const sizes = [0.3, 0.27, 0.31, 0.27, 0.25, 0.27, 0.34, 0.29, 0.3, 0.33];
+  const lifts = [0, 0.03, 0, 0.05, 0, 0.02, 0, 0.04, 0, 0];
 
-  const figures = Object.values(
-    import.meta.glob(['$assets/imgs/intro/**.jpg', '$assets/imgs/intro/**.png'], {
-      eager: true,
-      as: 'url',
-    }),
-  );
+  let title;
+  let stickers = [];
+  let figures = [];
+  let crowd;
 
-  let container;
+  export function build({portrait, height}) {
+    const tl = gsap.timeline({defaults: {ease: 'none'}});
+    const climb = portrait ? -0.13 : -0.36;
 
-  onMount(() => {
-    const charElements = container.querySelectorAll('.char');
-    const titleElement = container.querySelector('.title-char');
-
-    const updatePositions = () => {
-      const windowWidth = window.innerWidth;
-      const scaleFactor = windowWidth < 768 ? 0.8 : 1;
-      const topOffset = windowWidth < 768 ? 10 : 0;
-
-      const verticalSpacing = windowWidth < 768 ? 12 : 8;
-      const verticalSpacingRight = windowWidth < 768 ? 18 : 5;
-
-      for (let i = 0; i < 3; i++) {
-        const char = charElements[i];
-        gsap.set(char, {
-          left: `${i * 15}%`,
-          top: `${70 + (i - 1) * verticalSpacing - topOffset}vh`,
-          width: `clamp(150px, ${15 * scaleFactor}vw, 240px)`,
-        });
-      }
-
-      for (let i = 3; i < 6; i++) {
-        const char = charElements[i];
-        gsap.set(char, {
-          right: `${5 + (i - 3) * 15}%`,
-          top: `${65 + (i - 3) * verticalSpacingRight - topOffset}vh`,
-          width: `clamp(150px, ${15 * scaleFactor}vw, 240px)`,
-        });
-      }
-    };
-
-    updatePositions();
-
-    gsap.to(titleElement, {
-      scrollTrigger: {
-        trigger: container,
-        start: 'top top',
-        end: '+=600',
-        scrub: true,
-        // markers: true,
-      },
-      y: '-15vh',
-      scale: 0.7,
-      ease: 'power1.out',
+    tl.fromTo(
+      title,
+      {y: 0, scale: 1},
+      {y: height * (portrait ? -0.05 : -0.16), scale: portrait ? 0.82 : 0.7, duration: 0.6, ease: 'power1.out'},
+      0,
+    );
+    stickers.forEach((sticker, i) => {
+      tl.fromTo(
+        sticker,
+        {y: 0, scale: 1, rotate: 0},
+        {y: height * climb, scale: portrait ? 0.86 : 0.8, rotate: traits[i].turn, duration: 0.55, ease: 'power1.out'},
+        0,
+      );
     });
-
-    // Animate all characters up and fade out
-    charElements.forEach((char) => {
-      gsap.to(char, {
-        scrollTrigger: {
-          trigger: container,
-          start: 'top top',
-          end: '+=400',
-          scrub: true,
-          // markers: true,
-        },
-        y: '-40vh',
-        scale: 0.7,
-        rotate: (Math.random() * 2 - 1) * 20,
-        ease: 'power1.out',
-      });
+    // Upright, the front row comes first and the back row rises behind it.
+    figures.forEach((figure, i) => {
+      const turn = portrait ? (i + 5) % 10 : i;
+      const drop = crowd.clientHeight - figure.parentElement.offsetTop + 8;
+      tl.fromTo(figure, {y: drop}, {y: 0, duration: 0.24, ease: 'back.out(1.2)'}, 0.3 + turn * 0.13);
     });
+    tl.to({}, {duration: 0.25});
+    return tl;
+  }
 
-    window.addEventListener('resize', updatePositions);
-
-    return () => {
-      window.removeEventListener('resize', updatePositions);
-    };
-  });
-
-  onMount(() => {
-    gsap.to(container, {
-      scrollTrigger: {
-        trigger: container,
-        start: '95% center',
-        end: 'bottom top',
-        scrub: true,
-        // markers: true,
-      },
-      opacity: 0,
-      ease: 'power1.out',
-    });
-  });
-
-  onMount(() => {
-    const figureElements = container.querySelectorAll('.figure');
-    figureElements.forEach((fig, index) => {
-      const leftPosition = (index / (figureElements.length - 1)) * 85;
-      fig.style.left = `${leftPosition}%`;
-
-      gsap.to(fig, {
-        y: Math.random() * 100 - 90,
-        scale: Math.random() * (1.1 - 0.9) + 0.9,
-        opacity: 1,
-        left: `${leftPosition}%`,
-        ease: 'power2.in',
-        scrollTrigger: {
-          trigger: `.trigger-${index}`,
-          start: 'top top',
-          end: 'bottom top',
-          scrub: true,
-          // markers: true,
-        },
-      });
-    });
-  });
+  // Portrait: two rows of five, the back row first. Landscape: one long row.
+  const place = (i) => {
+    const back = i < 5;
+    const slot = i % 5;
+    return [
+      `--h:${sizes[i]}`,
+      `--lift:${lifts[i]}`,
+      `--x:${(i / (files.length - 1)) * 100}%`,
+      `--tall-h:${(back ? 0.6 : 0.68) * sizes[i]}`,
+      `--tall-x:${slot * 25}%`,
+      `--tall-lift:${back ? 0.09 : 0}`,
+      `z-index:${back ? 2 : 3}`,
+    ].join(';');
+  };
 </script>
 
 <div
-  id="intro"
-  class="relative h-[250vh]"
-  bind:this={container}
+  class="intro"
+  class:active
 >
-  <div class="relative">
-    <img
-      src={Title}
-      class="title-char w-[80%] mt-[15vh] md:mt-[30vh] mx-auto md:w-[75%] h-auto fixed left-0 right-0"
-    />
+  <h1
+    class="title"
+    bind:this={title}
+  >
+    <span class="sr-only">Chronicle of Meme</span>
+    <span
+      class="word chronicle"
+      aria-hidden="true"
+    ></span>
+    <span
+      class="word of-meme"
+      aria-hidden="true"
+    ></span>
+  </h1>
+
+  <div class="ground">
+    <div class="hill sand"></div>
+    <div class="hill meadow"></div>
+    <div class="grass one"><Grass /></div>
+    <div class="grass two"><Grass /></div>
+    <div class="grass three"><Grass /></div>
+    <div class="grass four"><Grass /></div>
   </div>
 
-  <div class="absolute z-[1]">
-    <div class="fixed w-24 -bottom-2 text-[#845925] left-36">
-      <Grass />
+  {#each traits as trait, i}
+    <div
+      class="trait"
+      style="--wx:{trait.wide[0]}%;--wy:{trait.wide[1]};--ww:{trait.wide[2]};--tx:{trait.tall[0]}%;--ty:{trait
+        .tall[1]};--tw:{trait.tall[2]}"
+    >
+      <img
+        bind:this={stickers[i]}
+        src={trait.src}
+        alt={trait.name}
+      />
     </div>
-    <div class="fixed w-12 -bottom-2 text-[#a17540] left-32">
-      <Grass />
-    </div>
+  {/each}
 
-    <div class="fixed w-24 left-[70%] -bottom-2 text-white">
-      <Grass />
-    </div>
-
-    <div class="fixed w-12 left-[75%] -bottom-2 text-white">
-      <Grass />
-    </div>
+  <div
+    class="crowd"
+    bind:this={crowd}
+  >
+    {#each files as src, i}
+      <div
+        class="spot"
+        style={place(i)}
+      >
+        <img
+          bind:this={figures[i]}
+          {src}
+          alt=""
+        />
+      </div>
+    {/each}
   </div>
-
-  <div
-    class="c1 fixed -left-[12.5%] top-[60vh] md:top-[70vh] h-[70vh] w-[110vw] rounded-[50%] bg-gradient-to-b from-[#fff4dd] to-[#e4b040] bg-[linear-gradient(90deg, #fff4dd 0.00%, #e4b040 100.00%)]"
-  />
-  <div
-    class="c2 fixed top-[50vh] md:top-[60vh] left-[50%] h-[60vh] w-[70vw] right-0 rounded-[50%] bg-gradient-to-r from-[#22c55d] to-[#adff81] bg-[linear-gradient(-2deg, #22c55d 0.00%, #adff81 100.00%)]"
-  />
-
-  {#each characters as src, i}
-    <img
-      {src}
-      alt={`char ${i}`}
-      class={`char char-${i} fixed h-auto z-10 `}
-    />
-  {/each}
-
-  <div class="h-16" />
-
-  {#each figures as src, i}
-    <div class={`trigger-${i} h-16 w-full mt-16`}></div>
-    <img
-      {src}
-      alt={`figure ${i}`}
-      class={`figure figure-${i} z-10`}
-    />
-  {/each}
 </div>
 
 <style>
-  .figure {
-    position: fixed;
-    bottom: 0;
-    scale: 0.75;
-    opacity: 0;
+  .intro {
+    position: absolute;
+    inset: 0;
+    background: #ffca58;
+  }
+
+  /* The lettering is one 2163 x 207 picture. It is shown as two pieces, so it
+     can sit on one line on a wide screen and on two on a phone. */
+  .title {
+    --px: calc(min(75vw, var(--u) * 82) / 2163);
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(var(--screen) * 0.28);
+    display: flex;
+    justify-content: center;
+    gap: calc(var(--px) * 15);
+  }
+  .word {
+    height: calc(var(--px) * 207);
+    background-image: url('$assets/imgs/chronicle_of_meme.png');
+    background-size: calc(var(--px) * 2163) 100%;
+    background-repeat: no-repeat;
+  }
+  .chronicle {
+    width: calc(var(--px) * 1190);
+  }
+  .of-meme {
+    width: calc(var(--px) * 958);
+    background-position: 100% 0;
+  }
+
+  .ground {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--live);
+  }
+  .hill {
+    position: absolute;
+    border-radius: 50%;
+  }
+  .sand {
+    left: -12.5%;
+    top: 70%;
+    width: 110%;
+    height: 70%;
+    background: linear-gradient(to bottom, #fff4dd, #e4b040);
+  }
+  .meadow {
+    left: 50%;
+    top: 60%;
+    width: 70%;
+    height: 60%;
+    background: linear-gradient(to right, #22c55d, #adff81);
+  }
+  .grass {
+    position: absolute;
+    bottom: -0.5rem;
+  }
+  .one {
+    left: 9rem;
+    width: 6rem;
+    color: #845925;
+  }
+  .two {
+    left: 8rem;
+    width: 3rem;
+    color: #a17540;
+  }
+  .three {
+    left: 70%;
+    width: 6rem;
+    color: #fff;
+  }
+  .four {
+    left: 75%;
+    width: 3rem;
+    color: #fff;
+  }
+
+  .trait {
+    position: absolute;
+    left: var(--wx);
+    top: calc(var(--screen) * var(--wy) / 100);
+    width: calc(var(--u) * var(--ww));
+    z-index: 1;
+  }
+  .trait img {
+    width: 100%;
+  }
+
+  .crowd {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--live);
+    overflow: hidden;
+    overflow: clip;
+    pointer-events: none;
+  }
+  .spot {
+    position: absolute;
+    bottom: calc(var(--screen) * var(--lift) * -1);
+    left: calc(var(--x) * 0.88 + 6%);
+    height: calc(var(--screen) * var(--h));
+    transform: translateX(-50%);
+  }
+  .spot img {
+    height: 100%;
     width: auto;
-    height: 30vh;
-    object-fit: contain;
-    max-width: 40vw;
-    filter: drop-shadow(6px 0 0 white) drop-shadow(-6px 0 0 white) drop-shadow(0 6px 0 white)
-      drop-shadow(0 -6px 0 white);
+    max-width: none;
+  }
+
+  @media (orientation: portrait) {
+    .title {
+      --px: calc(min(86vw, var(--u) * 40) / 1190);
+      top: calc(var(--screen) * 0.13);
+      flex-direction: column;
+      align-items: center;
+      gap: calc(var(--px) * 10);
+    }
+    .sand {
+      left: -25%;
+      top: 62%;
+      width: 130%;
+    }
+    .meadow {
+      left: 38%;
+      top: 54%;
+      width: 100%;
+    }
+    .one {
+      left: 3.5rem;
+      width: 4.5rem;
+    }
+    .two {
+      left: 2.5rem;
+      width: 2.25rem;
+    }
+    .three {
+      width: 4.5rem;
+    }
+    .four {
+      left: 80%;
+      width: 2.25rem;
+    }
+    .trait {
+      left: var(--tx);
+      top: calc(var(--screen) * var(--ty) / 100);
+      width: calc(var(--u) * var(--tw));
+    }
+    .spot {
+      bottom: calc(var(--screen) * var(--tall-lift));
+      left: calc(var(--tall-x) * 0.8 + 10%);
+      height: calc(var(--screen) * var(--tall-h));
+    }
   }
 </style>

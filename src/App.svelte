@@ -1,13 +1,18 @@
 <script lang="ts">
+  import Header from './components/Header.svelte';
   import Home from './routes/Home.svelte';
-  import Gallery from './routes/Gallery.svelte';
-  import Random from './routes/Random.svelte';
-  import Meme from './routes/Meme.svelte';
-  import Visualization from './routes/Visualization.svelte';
-  import NoMatch from './components/NoMatch.svelte';
   import {Router, Route} from 'svelte-routing';
 
   export let url: string = '';
+
+  // svelte-routing calls `component` to get the page. Handing it the component
+  // itself throws in Svelte 5, which also skips its scroll-to-top.
+  const home = () => Home;
+  const gallery = () => import('./routes/Gallery.svelte');
+  const random = () => import('./routes/Random.svelte');
+  const meme = () => import('./routes/Meme.svelte');
+  const visualization = () => import('./routes/Visualization.svelte');
+  const noMatch = () => import('./routes/NoMatch.svelte');
 </script>
 
 <svelte:head>
@@ -21,30 +26,31 @@
 </svelte:head>
 
 <Router {url} basepath="/meme">
+  <Header />
   <main class="select-none">
     <Route
       path="/"
-      component={Home}
+      component={home}
     />
     <Route
       path="/gallery"
-      component={Gallery}
+      component={gallery}
     />
     <Route
       path="/random"
-      component={Random}
+      component={random}
     />
     <Route
       path="/mimimi"
-      component={Meme}
+      component={meme}
     />
     <Route
       path="/visualization"
-      component={Visualization}
+      component={visualization}
     />
     <Route
       path="*"
-      component={NoMatch}
+      component={noMatch}
     />
   </main>
 </Router>

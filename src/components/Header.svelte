@@ -1,18 +1,7 @@
 <script>
   import {useLocation, navigate} from 'svelte-routing';
-  import {spring} from 'svelte/motion';
 
-  let isOpen = false;
-  let clientWidth;
-  let isAnimating = false;
-  let location = useLocation();
-  $: ({pathname} = $location);
-
-  const scaleSpring = spring(1, {
-    stiffness: 0.2,
-    damping: 0.8,
-  });
-
+  const location = useLocation();
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   const navItems = [
     {path: `${base}/`, label: 'Meme'},
@@ -21,67 +10,112 @@
     {path: `${base}/visualization`, label: 'Visualization'},
   ];
 
-  async function handleNavigation(newPath) {
-    if (isAnimating || newPath === pathname) return;
+  const clean = (path) => path.replace(/\/+$/, '');
+  $: current = clean($location.pathname);
+  $: isHome = current === base;
 
-    isAnimating = true;
-    await scaleSpring.set(0.65);
-    await scaleSpring.set(1);
+  // The story on the home page needs the whole screen, so there the bar steps
+  // aside while you scroll down and comes back as soon as you scroll up.
+  let hidden = false;
+  let lastY = 0;
+  function onScroll() {
+    const y = Math.max(0, window.scrollY);
+    if (Math.abs(y - lastY) < 6) return;
+    hidden = isHome && y > lastY && y > 80;
+    lastY = y;
+  }
+  $: if (!isHome) hidden = false;
 
-    navigate(newPath);
-    isAnimating = false;
-
-    if (isOpen) {
-      isOpen = false;
+  function go(event, path) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
+    event.preventDefault();
+    if (clean(path) === current) {
+      window.scrollTo({top: 0, behavior: 'smooth'});
+      return;
     }
+    navigate(path);
   }
 </script>
 
-<svelte:window bind:innerWidth={clientWidth} />
+<svelte:window onscroll={onScroll} />
 
-{#if clientWidth <= 640}
-  <div class="font-routedgothic fixed top-4 z-10 left-4">
-    {#if isOpen}
-      <button
-        class="fixed top-0 left-0 w-full h-full bg-black bg-opacity-50"
-        onclick={() => (isOpen = false)}
-      ></button>
-    {/if}
-    <button
-      class="p-2 bg-green-500 z-50 text-white outline-double outline-2 outline-green-600 transition-transform duration-300"
-      style="transform: translateX({isOpen ? '190px' : '0'})"
-      onclick={() => (isOpen = !isOpen)}
-    >
-      ☰
-    </button>
-
-    <aside
-      class="fixed top-0 flex flex-col left-0 h-full w-48 bg-green-500 p-4 pt-10 border-r-2 border-green-950 z-40 transition-transform duration-300"
-      style="transform: translateX({isOpen ? '0' : '-100%'})"
-    >
-      {#each navItems as item}
-        <button
-          class={`px-3 py-1 rounded transition-all duration-200 text-white ${pathname === item.path ? ' text-yellow-700 bg-yellow-200 border-2 border-green-950 italic rounded px-3 py-[1px]' : ''}`}
-          onclick={() => handleNavigation(item.path)}
-          style="transform: scale({pathname === item.path ? $scaleSpring : 1})"
-        >
-          {item.label}
-        </button>
-      {/each}
-    </aside>
-  </div>
-{:else}
-  <header
-    class="font-routedgothic header fixed p-4 py-5 top-0 left-0 w-full h-[3rem] bg-green-500 z-50 border-y-[3px] border-green-950 flex items-center justify-center space-x-4"
-  >
+<header
+  class="font-routedgothic"
+  class:hidden-bar={hidden}
+>
+  <nav aria-label="Main">
     {#each navItems as item}
-      <button
-        style="transform: scale({pathname === item.path ? $scaleSpring : 1})"
-        class={`px-3 py-1 rounded transition-all duration-200 text-white ${pathname === item.path ? ' bg-yellow-200 text-yellow-700 border-solid border-2 border-green-800 italic rounded px-3 py-[1px]' : ''}`}
-        onclick={() => handleNavigation(item.path)}
+      {@const active = clean(item.path) === current}
+      <a
+        href={item.path}
+        class:active
+        aria-current={active ? 'page' : undefined}
+        onclick={(event) => go(event, item.path)}
       >
         {item.label}
-      </button>
+      </a>
     {/each}
-  </header>
-{/if}
+  </nav>
+</header>
+
+<style>
+  header {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 50;
+    height: var(--header);
+    background: #22c55e;
+    border-block: 3px solid #052e16;
+    transition: transform 0.25s ease;
+  }
+  header.hidden-bar:not(:focus-within) {
+    transform: translateY(-100%);
+  }
+  nav {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(0.125rem, 1.6vw, 1rem);
+    padding-inline: 0.5rem;
+  }
+  a {
+    display: flex;
+    align-items: center;
+    height: 1.875rem;
+    padding: 0 clamp(0.4rem, 2vw, 0.75rem);
+    border: 2px solid transparent;
+    border-radius: 0.25rem;
+    font-size: clamp(0.8125rem, 3.9vw, 1rem);
+    line-height: 1;
+    color: #052e16;
+    text-decoration: none;
+    transition: background-color 0.15s ease;
+  }
+  a:hover {
+    background: rgb(255 255 255 / 0.25);
+  }
+  a.active {
+    background: #fef08a;
+    border-color: #166534;
+    color: #854d0e;
+    font-style: italic;
+    animation: pop 0.3s ease-out;
+  }
+  a:focus-visible {
+    outline: 2px solid #052e16;
+    outline-offset: 2px;
+  }
+  @keyframes pop {
+    from {
+      transform: scale(0.7);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    header,
+    a.active {
+      transition: none;
+      animation: none;
+    }
+  }
+</style>

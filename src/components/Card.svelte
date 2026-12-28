@@ -4,14 +4,15 @@
   export let image;
 </script>
 
-<div class="w-[85%] mb-4">
+<div class="mb-4">
   <img
     class="w-full grayscale object-contain rounded"
-    src={'top/images/' + image}
+    loading="lazy"
+    src={`${import.meta.env.BASE_URL}top/images/${image}`}
     alt={name}
   />
-  <div class="flex py-2 items-end justify-between font-routedgothic text-[#36312F]">
-    <div class="text-2xl">{name}</div>
+  <div class="flex gap-4 py-2 items-baseline justify-between font-routedgothic text-[#36312F]">
+    <div class="text-xl sm:text-2xl leading-tight">{name}</div>
     <div>{year}</div>
   </div>
 </div>
