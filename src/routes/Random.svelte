@@ -1,13 +1,7 @@
 <script>
   import {onMount, tick} from 'svelte';
   import gsap from 'gsap';
-  import sizes from '../assets/meme_sizes.json';
-  import tiles from '$assets/story/genome.webp';
-  import genome from '$assets/story/genome.json';
-  import {createPit} from '../components/random/pit.js';
-  import {colorOf} from '../components/random/capsule.js';
-  import Capsule from '../components/random/Capsule.svelte';
-  import Leaflet from '../components/random/Leaflet.svelte';
+  import {compose, lay, hash, PAPERS, FACES, LAYOUT_COUNT} from '../components/random/copier.js';
 
   const base = import.meta.env.BASE_URL;
   const picture = (meme) => `${base}top/images/${meme.image}`;
@@ -15,50 +9,134 @@
   // Not something to hand to a stranger who asked for anything.
   const LEFT_OUT = ['kill-yourself.jpg'];
   const FOUND = 'meme:found';
+  const TONER = '#12100e';
+  const PLAIN = '#f1efe8';
 
   let memes = [];
-  let state = 'loading'; // loading, ready, jammed
-  let shown = null;
-  let upcoming = null;
-  let opened = [];
+  let state = 'warming'; // warming, ready, jammed
   let found = new Set();
-  let color = 0;
+  let history = []; // {meme, layout, paper}, oldest first
+  let at = -1;
+  let shown = null; // the flyer on the page
+  let next = null; // the one after it, already printed
 
-  let wall;
-  let area;
-  let glass;
+  let page;
+  let poster;
   let canvas;
-  let chute;
-  let knob;
-  let egg;
-  let capsule;
-  let leaflet;
+  let over;
+  let light;
 
-  let pit;
-  let show = null;
-  let angle = 0;
+  let ink;
+  let scanning = null;
   let calm = false;
+  let alive = true;
 
-  $: numbers = new Map(memes.map((meme, i) => [meme.image, i + 1]));
-  $: digits = String(found.size).padStart(3, '0').split('');
+  // The texts come from a page, with its footnotes and its "(shown below)".
+  const clean = (text = '') =>
+    (text ?? '')
+      .replace(/\s*\[\d+\]/g, '')
+      .replace(/\s*\([^()]*\b(?:below|shown (?:above|left|right))\b[^()]*\)/gi, '')
+      .replace(/,? (?:as )?shown below(?=[,.])/gi, '')
+      .replace(/([\w"”’)])$/, '$1.')
+      .trim();
+  const facts = (meme) =>
+    [[meme.year, meme.origin].filter((part) => part && part !== 'Unknown').join(', '), meme.type]
+      .filter(Boolean)
+      .map((part) => `${part}.`)
+      .join(' ');
 
-  // ---- which one ---------------------------------------------------------
+  // ---- which one, and what it looks like ------------------------------------
   // No repeats before everything has come out once.
   function draw() {
-    let left = memes.filter((meme) => !found.has(meme.image) && meme !== shown);
-    if (!left.length) left = memes.filter((meme) => meme !== shown);
+    const last = shown?.meme;
+    let left = memes.filter((meme) => !found.has(meme.image) && meme !== last);
+    if (!left.length) left = memes.filter((meme) => meme !== last);
     return left[Math.floor(Math.random() * left.length)];
   }
-  // The next picture is loading while you look at this one.
-  function prepare(meme = draw()) {
-    const image = new Image();
-    image.src = picture(meme);
-    const patience = new Promise((resolve) => setTimeout(resolve, 2500));
-    return {meme, loaded: Promise.race([image.decode().catch(() => {}), patience])};
+  function dress(meme) {
+    const before = history[history.length - 1];
+    const seed = hash(slug(meme));
+    let layout = seed % LAYOUT_COUNT;
+    if (layout === before?.layout) layout = (layout + 1) % LAYOUT_COUNT;
+    let paper = (seed >>> 8) % PAPERS.length;
+    if (paper === before?.paper) paper = (paper + 1) % PAPERS.length;
+    return {meme, layout, paper};
   }
+
+  const size = () => {
+    const box = poster.getBoundingClientRect();
+    return {
+      w: Math.round(box.width),
+      h: Math.round(box.height),
+      dpr: Math.min(box.width > 900 ? 1.5 : 2, window.devicePixelRatio || 1),
+      tall: window.matchMedia('(max-aspect-ratio: 95/100)').matches,
+    };
+  };
+  const lettering = () =>
+    Promise.all(Object.values(FACES).map((face) => document.fonts.load(`40px ${face}`, 'Meme 2017'))).catch(() => {});
+
+  async function print(entry) {
+    const image = new Image();
+    image.src = picture(entry.meme);
+    await Promise.all([image.decode(), lettering()]);
+    return {...compose(entry.meme, image, {...size(), layout: entry.layout, paper: PAPERS[entry.paper]}), entry};
+  }
+  /** The next one is printed while you look at this one, and once the light is off. */
+  function prepare() {
+    const entry = dress(draw());
+    new Image().src = picture(entry.meme);
+    let start;
+    const quiet = new Promise((resolve) => {
+      start = resolve;
+      setTimeout(resolve, 1100);
+    });
+    next = {entry, start, flyer: quiet.then(() => print(entry))};
+    next.flyer.catch(() => {});
+  }
+
+  // ---- out it comes ----------------------------------------------------------
+  let busy = false;
+  async function show(entry, flyer) {
+    if (busy) return;
+    busy = true;
+    try {
+      const printed = await (flyer ?? print(entry));
+      if (!alive) return;
+      scanning?.kill();
+      shown = printed;
+      pulled = null;
+      remember(entry.meme);
+      window.scrollTo(0, 0);
+      await tick();
+      scan();
+    } catch (error) {
+      console.error('This one did not print:', error);
+    } finally {
+      busy = false;
+    }
+  }
+  async function another() {
+    if (state !== 'ready' || busy) return;
+    if (at < history.length - 1) {
+      at += 1;
+      show(history[at]);
+      return;
+    }
+    const {entry, flyer, start} = next;
+    start();
+    history = [...history, entry].slice(-60);
+    at = history.length - 1;
+    await show(entry, flyer);
+    prepare();
+  }
+  function back() {
+    if (at < 1 || busy) return;
+    at -= 1;
+    show(history[at]);
+  }
+
   function remember(meme) {
     found = new Set(found).add(meme.image);
-    opened = [meme, ...opened.filter((other) => other !== meme)].slice(0, 12);
     try {
       // So the address can be passed on, and opens the same one.
       window.history.replaceState(window.history.state, '', `#${slug(meme)}`);
@@ -68,172 +146,127 @@
     }
   }
 
-  // ---- the machine -------------------------------------------------------
-  let waiting = false;
-  async function turn(pick) {
-    if (state !== 'ready' || waiting) return;
-    show?.progress(1);
-    waiting = true;
-    const next = pick ? prepare(pick) : (upcoming ?? prepare());
-    angle += 360 - (((angle % 360) + 360) % 360) || 360;
-    gsap.to(knob, {rotate: angle, duration: calm ? 0 : 0.6, ease: 'back.out(1.2)', overwrite: true});
+  /** The bar at the top is toner and paper too, for as long as you are here. */
+  const bar = (paper) => ({
+    '--bar': TONER,
+    '--bar-edge': TONER,
+    '--bar-text': paper,
+    '--bar-on': paper,
+    '--bar-on-text': TONER,
+  });
+  const tint = (paper) =>
+    Object.entries(bar(paper)).forEach(([name, value]) => document.documentElement.style.setProperty(name, value));
 
-    const old = shown && leaflet?.parts();
-    const out = old && !calm ? gsap.to(old.sheet, {y: window.innerHeight, rotate: 7, duration: 0.3, ease: 'power2.in'}) : null;
-    if (!calm) pit.stir(true);
-    await Promise.all([next.loaded, out, new Promise((resolve) => setTimeout(resolve, calm ? 0 : 330))]);
-    pit.stir(false);
-
-    shown = next.meme;
-    color = colorOf(shown.name);
-    remember(shown);
-    window.scrollTo(0, 0);
-    await tick();
-    waiting = false;
-    open();
-    upcoming = prepare();
-  }
-
-  /** A capsule comes out, splits, and the leaflet in it unfolds. */
-  function open() {
-    const {sheet, head, body, foot} = leaflet.parts();
-    const flat = () => gsap.set([sheet, head, body, foot], {clearProps: 'transform,transformOrigin,transformStyle,opacity'});
-    flat();
+  /** The light goes down the page, and behind it is the flyer. */
+  function scan() {
+    const {w, h, dpr, paper} = shown;
+    canvas.width = Math.round(w * dpr);
+    // Upright there is a little page left under the flyer, for the rows to run into.
+    canvas.height = Math.round(Math.max(h, canvas.clientHeight) * dpr);
+    ink = canvas.getContext('2d');
+    tint(paper);
     if (calm) {
-      show = gsap.fromTo(sheet, {opacity: 0}, {opacity: 1, duration: 0.2});
+      lay(ink, shown);
+      over.style.clipPath = 'none';
       return;
     }
-    const {lid, cup, photo} = capsule.parts();
-    const door = chute.getBoundingClientRect();
-    const pane = glass.getBoundingClientRect();
-    const paper = body.getBoundingClientRect();
-    const upright = !door.width;
-    const to = {
-      x: paper.left + paper.width / 2,
-      y: Math.min(paper.top + paper.height / 2, window.innerHeight * 0.55),
-      size: Math.min(260, paper.width * 0.62),
+    const flyer = shown;
+    const head = {y: 0};
+    const full = over.offsetHeight;
+    const end = Math.min(full, h) + 60;
+    const paint = () => {
+      lay(ink, flyer, head.y);
+      over.style.clipPath = `inset(0 -100% ${Math.max(0, full - head.y)}px -100%)`;
+      light.style.transform = `translateY(${head.y}px)`;
     };
-    const taken = pit.take(color, pane.width / 2, upright ? 0 : pane.height);
-    const from = upright
-      ? {x: pane.left + taken.x, y: pane.top + taken.y, size: taken.r * 2}
-      : {x: door.left + door.width / 2, y: door.bottom - door.height * 0.42, size: door.height * 0.8};
-    const place = ({x, y, size}) => ({x: x - 50, y: y - 50, scale: size / 100});
+    paint();
+    scanning = gsap
+      .timeline({
+        onComplete: () => {
+          over.style.clipPath = 'none';
+          light.style.opacity = 0;
+        },
+      })
+      .set(light, {opacity: 1})
+      .to(head, {y: end, duration: 0.85, ease: 'power1.inOut', onUpdate: paint});
+  }
 
-    gsap.set([lid, cup, photo], {clearProps: 'all'});
-    show = gsap.timeline({
-      onComplete: () => {
-        flat();
-        gsap.set(egg, {visibility: 'hidden'});
-      },
-    });
-    // Right away, not at the next tick: the leaflet must not show for a frame.
-    gsap.set(sheet, {opacity: 0, transformPerspective: 1500});
-    gsap.set(egg, {visibility: 'visible', opacity: 1, ...place(from), rotate: 0});
-    let t = 0;
-    if (!upright) {
-      // Down the chute first, seen only through its mouth.
-      const mouth = {
-        clipPath: `polygon(${[
-          [door.left, door.top],
-          [door.right, door.top],
-          [door.right, door.bottom],
-          [door.left, door.bottom],
-        ]
-          .map(([x, y]) => `${x}px ${y}px`)
-          .join(',')})`,
-      };
-      gsap.set(egg.parentNode, mouth);
-      show.fromTo(egg, {y: place(from).y - door.height, rotate: -120}, {y: place(from).y, rotate: 0, duration: 0.42, ease: 'bounce.out'}, 0);
-      t = 0.46;
-      show.set(egg.parentNode, {clipPath: 'none'}, t);
+  // ---- hands on the glass ------------------------------------------------------
+  // Whatever moves across the page takes the toner with it, and it creeps back.
+  let pulled = null;
+  let speeds = null;
+  let frame = 0;
+  let last = null;
+  function drag(event) {
+    if (!shown || calm || scanning?.isActive()) return;
+    const box = canvas.getBoundingClientRect();
+    const y = event.clientY - box.top;
+    const dx = last && event.timeStamp - last.time < 120 ? event.clientX - last.x : 0;
+    last = {x: event.clientX, time: event.timeStamp};
+    if (!dx) return;
+    const {shift, step, h} = shown;
+    pulled ??= new Float32Array(shift.length);
+    if (speeds?.length !== shift.length) speeds = new Float32Array(shift.length);
+    const reach = h * 0.075;
+    const c = y / step;
+    for (let i = Math.max(0, Math.floor(c - (reach * 3) / step)); i < Math.min(shift.length, c + (reach * 3) / step); i++) {
+      const d = ((i - c) * step) / reach;
+      speeds[i] += dx * 0.24 * Math.exp(-d * d);
     }
-    show.to(egg, {x: place(to).x, duration: 0.36, ease: 'power1.inOut'}, t);
-    show.to(egg, {y: place(to).y, duration: 0.36, ease: upright ? 'power2.out' : 'back.out(1.6)'}, t);
-    show.to(egg, {scale: place(to).scale, rotate: 360, duration: 0.36, ease: 'power2.inOut'}, t);
-    t += 0.38;
-    show.set(photo, {opacity: 1}, t);
-    show.to(lid, {y: -150, x: 40, rotate: 38, svgOrigin: '0 0', duration: 0.34, ease: 'power2.out'}, t);
-    show.to(cup, {y: 140, rotate: -14, svgOrigin: '0 0', duration: 0.34, ease: 'power2.in'}, t);
-    show.to(egg, {opacity: 0, duration: 0.16}, t + 0.2);
-
-    const rise = to.y - (paper.top + paper.height / 2);
-    const middle = head.offsetHeight + body.offsetHeight / 2;
-    show.set(sheet, {opacity: 1, transformStyle: 'preserve-3d'}, t + 0.04);
-    show.fromTo(
-      sheet,
-      {scale: 0.22, y: rise, transformOrigin: `50% ${middle}px`},
-      {scale: 1, y: 0, duration: 0.36, ease: 'back.out(1.25)'},
-      t + 0.04,
-    );
-    show.fromTo(head, {rotateX: 179.9, z: 1}, {rotateX: 0, z: 0, duration: 0.36, ease: 'power2.inOut'}, t + 0.2);
-    show.fromTo(foot, {rotateX: -179.9, z: 2}, {rotateX: 0, z: 0, duration: 0.42, ease: 'back.out(1.1)'}, t + 0.32);
+    if (!frame) frame = requestAnimationFrame(relax);
   }
-
-  // ---- hands -------------------------------------------------------------
-  // The knob follows a finger; letting go finishes the turn.
-  let grip = null;
-  function bearing(event) {
-    const box = knob.getBoundingClientRect();
-    return (Math.atan2(event.clientY - box.top - box.height / 2, event.clientX - box.left - box.width / 2) * 180) / Math.PI;
-  }
-  function grab(event) {
-    if (event.button || state !== 'ready') return;
-    knob.setPointerCapture(event.pointerId);
-    gsap.killTweensOf(knob);
-    grip = {at: bearing(event), moved: 0, clicked: 0};
-  }
-  function twist(event) {
-    if (!grip) return;
-    const now = bearing(event);
-    const by = ((now - grip.at + 540) % 360) - 180;
-    grip.at = now;
-    grip.moved += Math.abs(by);
-    // It has a ratchet: a twelfth of a turn at a time.
-    grip.clicked += by;
-    const notch = Math.trunc(grip.clicked / 15) * 15;
-    if (notch) {
-      grip.clicked -= notch;
-      angle += notch;
-      gsap.to(knob, {rotate: angle, duration: 0.08, overwrite: true});
+  function relax() {
+    if (!pulled || scanning?.isActive()) {
+      frame = 0;
+      return;
     }
-  }
-  function release(event) {
-    if (!grip) return;
-    grip = null;
-    if (event.type === 'pointerup') turn();
+    let most = 0;
+    for (let i = 0; i < pulled.length; i++) {
+      speeds[i] = (speeds[i] - pulled[i] * 0.035) * 0.86;
+      pulled[i] += speeds[i];
+      most = Math.max(most, Math.abs(pulled[i]), Math.abs(speeds[i]) * 4);
+    }
+    if (most < 0.4) {
+      pulled = null;
+      speeds.fill(0);
+    }
+    lay(ink, shown, Infinity, pulled);
+    frame = pulled ? requestAnimationFrame(relax) : 0;
   }
 
   function keys(event) {
     if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
-    if (event.key === 'ArrowRight' || (event.key === ' ' && !event.target.closest?.('a, button'))) turn();
+    if (event.key === 'ArrowRight' || (event.key === ' ' && !event.target.closest?.('a, button'))) another();
     else if (event.key === 'ArrowLeft') back();
     else return;
     event.preventDefault();
   }
-  const back = () => opened[1] && turn(opened[1]);
 
-  const fromHash = () => memes.find((meme) => slug(meme) === decodeURIComponent(window.location.hash.slice(1)));
+  // ---- starting up ---------------------------------------------------------------
+  const fromHash = () => {
+    const wanted = decodeURIComponent(window.location.hash.slice(1));
+    return wanted && memes.find((meme) => slug(meme) === wanted);
+  };
+  function open(meme) {
+    const entry = dress(meme);
+    history = [...history.slice(0, at + 1), entry];
+    at = history.length - 1;
+    return show(entry);
+  }
   function follow() {
     const meme = fromHash();
-    if (meme && meme !== shown) turn(meme);
+    if (meme && meme !== shown?.meme) open(meme);
   }
 
-  function finger(event) {
-    const box = glass.getBoundingClientRect();
-    pit?.poke({x: event.clientX - box.left, y: event.clientY - box.top});
-  }
-
-  // ---- starting up -------------------------------------------------------
   async function load() {
-    state = 'loading';
+    state = 'warming';
     try {
       const response = await fetch(`${base}meme_details.json`);
       if (!response.ok) throw new Error(response.statusText);
-      const all = await response.json();
-      memes = all.filter((meme) => !LEFT_OUT.includes(meme.image));
+      memes = (await response.json()).filter((meme) => !LEFT_OUT.includes(meme.image));
       state = 'ready';
-      await tick();
-      turn(fromHash());
+      await open(fromHash() || draw());
+      prepare();
     } catch (error) {
       console.error('Error fetching memes:', error);
       state = 'jammed';
@@ -247,33 +280,44 @@
     } catch {
       found = new Set();
     }
-
-    pit = createPit(canvas, {tiles: genome.total, columns: genome.cols, tile: genome.tile});
-    const fit = () => {
-      const {width, height} = glass.getBoundingClientRect();
-      const upright = !chute.getBoundingClientRect().width;
-      const radius = upright ? Math.min(46, width * 0.105) : Math.min(36, width * 0.098);
-      pit.resize(width, height, radius, upright ? 0.62 : 0.74, {settle: calm});
-    };
-    fit();
-    const watcher = new ResizeObserver(fit);
-    watcher.observe(glass);
-    const sheet = new Image();
-    sheet.src = tiles;
-    sheet.decode().then(
-      () => pit?.dress(sheet),
-      () => {},
-    );
+    tint(PLAIN);
     load();
 
+    let {innerWidth: width, innerHeight: height} = window;
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    let timer;
+    const refit = () => {
+      if (window.innerWidth === width && (touch || window.innerHeight === height)) return;
+      width = window.innerWidth;
+      height = window.innerHeight;
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (!shown) return;
+        const again = await print(shown.entry);
+        if (!alive) return;
+        scanning?.progress(1);
+        shown = again;
+        pulled = null;
+        await tick();
+        canvas.width = Math.round(again.w * again.dpr);
+        canvas.height = Math.round(Math.max(again.h, canvas.clientHeight) * again.dpr);
+        lay(ink, again);
+        if (next) next.flyer = print(next.entry);
+      }, 150);
+    };
+    window.addEventListener('resize', refit);
     return () => {
-      watcher.disconnect();
-      show?.kill();
-      gsap.killTweensOf(knob);
-      pit.stop();
-      pit = null;
+      alive = false;
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      scanning?.kill();
+      window.removeEventListener('resize', refit);
+      Object.keys(bar()).forEach((name) => document.documentElement.style.removeProperty(name));
     };
   });
+
+  const px = (n) => `${n.toFixed(1)}px`;
+  $: spot = shown?.text;
 </script>
 
 <svelte:window
@@ -282,558 +326,303 @@
 />
 
 <div
-  class="wall"
-  bind:this={wall}
+  class="page font-routedgothic"
+  bind:this={page}
+  style:--paper={shown?.paper ?? PLAIN}
 >
-  <section
-    class="machine"
-    aria-label="Meme capsule machine"
-  >
-    <div class="sign">
-      <p
-        class="lot"
-        aria-label="{memes.length || 384} kinds"
-      >
-        全{memes.length || 384}種
-      </p>
-      <p class="font-routedgothic">Memes, one to a capsule. You get what you get.</p>
-    </div>
-
-    <div
-      class="glass"
-      bind:this={glass}
-      onpointermove={finger}
-      onpointerleave={() => pit?.poke(null)}
-      role="presentation"
-    >
-      <canvas bind:this={canvas}></canvas>
-    </div>
-
-    <div class="face font-routedgothic">
-      <div class="previous">
-        {#if opened[1]}
-          <button
-            class="again"
-            onclick={back}
-            aria-label="Back to {opened[1].name}"
-          >
-            <img
-              src={picture(opened[1])}
-              alt=""
-            />
-            <span>Back</span>
-          </button>
-        {/if}
-      </div>
-
-      <div class="plate">
-        <svg
-          viewBox="-100 -100 200 200"
-          aria-hidden="true"
-        >
-          <circle
-            r="96"
-            fill="#fffaf0"
-            stroke="#17170f"
-            stroke-width="6"
-          />
-          <path
-            d="M-58 -58A82 82 0 0 1 58 -58"
-            fill="none"
-            stroke="#e24e56"
-            stroke-width="9"
-          />
-          <path
-            d="M76 -39L45 -51L68 -74Z"
-            fill="#e24e56"
-          />
-        </svg>
-        <button
-          class="knob"
-          bind:this={knob}
-          onpointerdown={grab}
-          onpointermove={twist}
-          onpointerup={release}
-          onpointercancel={release}
-          onclick={(event) => event.detail === 0 && turn()}
-          aria-label="Turn the knob for another meme"
-          aria-disabled={state !== 'ready'}
-        >
-          <svg
-            viewBox="-100 -100 200 200"
-            aria-hidden="true"
-          >
-            <path
-              d={Array.from({length: 48}, (_, i) => {
-                const a = (i / 48) * Math.PI * 2;
-                const far = i % 4 < 2 ? 96 : 88;
-                return `${i ? 'L' : 'M'}${(Math.cos(a) * far).toFixed(1)} ${(Math.sin(a) * far).toFixed(1)}`;
-              }).join('') + 'Z'}
-              fill="#f3bd1d"
-              stroke="#17170f"
-              stroke-width="7"
-              stroke-linejoin="round"
-            />
-            <circle
-              r="70"
-              fill="#ffd94f"
-              stroke="#17170f"
-              stroke-width="4"
-            />
-            <rect
-              x="-24"
-              y="-88"
-              width="48"
-              height="176"
-              rx="22"
-              fill="#f3bd1d"
-              stroke="#17170f"
-              stroke-width="7"
-            />
-            <rect
-              x="-11"
-              y="-74"
-              width="9"
-              height="146"
-              rx="4.5"
-              fill="#fff"
-              opacity=".7"
-            />
-          </svg>
-        </button>
-      </div>
-
-      <div class="counter">
-        <p
-          class="digits"
-          aria-label="{found.size} found"
-        >
-          {#each digits as digit}<span>{digit}</span>{/each}
-        </p>
-        <p class="of">of {memes.length || 384} found</p>
-      </div>
-
-      <div
-        class="chute"
-        bind:this={chute}
-      >
-        <span class="flap"></span>
-      </div>
-    </div>
-  </section>
-
   <div
-    class="area"
-    bind:this={area}
+    class="poster"
+    class:beside={spot}
+    bind:this={poster}
+    onpointermove={drag}
+    onpointerleave={() => (last = null)}
+    role="presentation"
   >
-    {#if state === 'jammed'}
-      <div class="slip font-routedgothic">
-        <h1>The machine is jammed</h1>
-        <p>The memes did not load. Check your connection, then give it another go.</p>
+    <canvas
+      bind:this={canvas}
+      aria-hidden="true"
+    ></canvas>
+    <div
+      class="light"
+      bind:this={light}
+      aria-hidden="true"
+    ></div>
+  </div>
+
+  <article
+    class="over"
+    class:beside={spot}
+    bind:this={over}
+  >
+    {#if shown}
+      <img
+        class="photo"
+        src={picture(shown.meme)}
+        alt={shown.meme.name}
+        style:left={px(shown.photo.x)}
+        style:top={px(shown.photo.y)}
+        style:width={px(shown.photo.w)}
+        draggable="false"
+      />
+      <div
+        class="text"
+        style:left={spot && px(spot.x)}
+        style:margin-top={spot && px(spot.y)}
+        style:width={spot && px(spot.w)}
+        style:columns={spot && spot.columns > 1 ? spot.columns : null}
+      >
+        <h1 class:sr-only={shown.named}>{shown.meme.name}</h1>
+        <p class="facts">{facts(shown.meme)}</p>
+        {#if shown.meme.about}<p>{clean(shown.meme.about)}</p>{/if}
+        {#if shown.meme.origin_story}<p>{clean(shown.meme.origin_story)}</p>{/if}
+        <p class="links">
+          <a
+            href={shown.meme.link}
+            target="_blank"
+            rel="noreferrer noopener">Know Your Meme</a
+          >
+          {#if shown.meme.imgflip}
+            <a
+              href={shown.meme.imgflip.replace(/^http:/, 'https:')}
+              target="_blank"
+              rel="noreferrer noopener">Make your own</a
+            >
+          {/if}
+        </p>
+      </div>
+    {:else if state === 'jammed'}
+      <div class="notice">
+        <h1>Paper jam</h1>
+        <p>The memes did not load. Check your connection and try again.</p>
         <button onclick={load}>Try again</button>
       </div>
-    {:else if shown}
-      <Leaflet
-        bind:this={leaflet}
-        meme={shown}
-        src={picture(shown)}
-        size={sizes[shown.image]}
-        {color}
-        number={numbers.get(shown.image)}
-        total={memes.length}
-      />
-      {#if opened.length > 1}
-        <nav
-          class="shelf"
-          aria-label="Opened just now"
-        >
-          {#each opened.slice(1) as meme (meme.image)}
-            <button
-              onclick={() => turn(meme)}
-              aria-label={meme.name}
-              title={meme.name}
-            >
-              <img
-                src={picture(meme)}
-                alt=""
-              />
-            </button>
-          {/each}
-        </nav>
-      {/if}
+    {:else}
+      <div class="notice"><p class="warming">Warming up</p></div>
     {/if}
+  </article>
+
+  <div class="panel">
+    <button
+      class="back"
+      onclick={back}
+      disabled={at < 1}>Back</button
+    >
+    <p>
+      {#if memes.length}{found.size} of {memes.length}<span>&nbsp;seen</span>{/if}
+    </p>
+    <button
+      class="another"
+      onclick={another}
+      disabled={state !== 'ready'}>Another one</button
+    >
   </div>
 
   <p
     class="sr-only"
     aria-live="polite"
   >
-    {shown?.name ?? ''}
+    {shown?.meme.name ?? ''}
   </p>
-
-  <div class="flight">
-    <div
-      class="egg"
-      bind:this={egg}
-    >
-      <Capsule
-        bind:this={capsule}
-        {color}
-        src={shown ? picture(shown) : ''}
-      />
-    </div>
-  </div>
 </div>
 
 <style>
-  .wall {
-    --ink: #17170f;
-    --body: #2f55e8;
+  .page {
+    --toner: #12100e;
+    --panel: 3.75rem;
+    --poster: calc(100svh - var(--header) - var(--panel));
     position: relative;
     min-height: 100vh;
     min-height: 100svh;
     overflow: hidden;
     overflow: clip;
-    padding-top: var(--header);
+    padding: var(--header) 0 var(--panel);
     display: grid;
-    grid-template-columns: clamp(17rem, 27vw, 25rem) minmax(0, 1fr);
-    background: #ffd21f;
+    align-content: start;
+    background: var(--paper);
+    color: var(--toner);
   }
-
-  /* ---- the machine ---- */
-  .machine {
-    position: sticky;
-    top: var(--header);
-    height: calc(100vh - var(--header));
-    height: calc(100svh - var(--header));
-    margin-left: clamp(1.25rem, 4vw, 4.5rem);
-    padding-top: 1.75rem;
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+  /* The print and what is pasted on it share one cell. */
+  .poster,
+  .over {
+    grid-area: 1 / 1;
   }
-  .sign {
-    margin-inline: 1.25rem;
-    padding: 0.75rem 1rem 0.625rem;
-    background: #fffaf0;
-    border: 4px solid var(--ink);
-    border-bottom: 0;
-    border-radius: 1.125rem 1.125rem 0 0;
-    color: var(--ink);
-  }
-  .lot {
-    font-family: 'Dela Gothic One', 'Arial Black', sans-serif;
-    font-size: clamp(2.25rem, 4vw, 3.5rem);
-    line-height: 1;
-    white-space: nowrap;
-    color: #e24e56;
-  }
-  .sign p:last-child {
-    margin-top: 0.375rem;
-    font-size: 0.9375rem;
-    line-height: 1.3;
-  }
-  .glass {
+  .poster {
     position: relative;
-    overflow: hidden;
-    background: linear-gradient(#cfeaf5, #a9d6ea);
-    border: 4px solid var(--ink);
-    box-shadow: inset 0 0 0 0.75rem var(--body);
-    border-radius: 1.25rem 1.25rem 0 0;
-    padding: 0.75rem;
-  }
-  .glass::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(
-      112deg,
-      transparent 12%,
-      rgb(255 255 255 / 0.42) 12% 19%,
-      transparent 19% 22%,
-      rgb(255 255 255 / 0.42) 22% 24%,
-      transparent 24%
-    );
+    height: var(--poster);
+    touch-action: pan-y;
   }
   canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-  .face {
-    position: relative;
-    padding: 1rem 1.25rem 0;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    column-gap: 1.25rem;
-    background: var(--body);
-    border: 4px solid var(--ink);
-    border-top: 0;
-    border-bottom: 0;
-  }
-  .previous {
-    display: none;
-  }
-  .plate {
-    position: relative;
-    width: clamp(7rem, 11vw, 9.75rem);
-    aspect-ratio: 1;
-  }
-  .plate > svg {
-    width: 100%;
-    height: 100%;
-  }
-  .knob {
     position: absolute;
-    inset: 16%;
-    padding: 0;
-    background: none;
-    border-radius: 50%;
-    cursor: grab;
-    touch-action: none;
-  }
-  .knob:active {
-    cursor: grabbing;
-  }
-  .knob svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-  }
-  .knob:focus-visible {
-    outline: 4px solid #e24e56;
-    outline-offset: 4px;
-  }
-  .counter {
-    color: #fffaf0;
-  }
-  .digits {
-    display: inline-flex;
-    gap: 3px;
-    padding: 5px;
-    background: var(--ink);
-    border-radius: 0.375rem;
-  }
-  .digits span {
-    width: 1.5em;
-    padding-block: 0.12em;
-    display: grid;
-    place-items: center;
-    background: linear-gradient(#fffaf0 49%, #cfc8b6 49% 52%, #f3ecdc 52%);
-    border-radius: 0.1875rem;
-    font-family: 'Dela Gothic One', 'Arial Black', sans-serif;
-    font-size: clamp(1.125rem, 1.8vw, 1.5rem);
-    line-height: 1.25;
-    color: var(--ink);
-  }
-  .of {
-    margin-top: 0.375rem;
-    font-size: 1rem;
-    line-height: 1.3;
-  }
-  .chute {
-    grid-column: 1 / -1;
-    height: clamp(5.25rem, 15svh, 8.5rem);
-    margin-top: 1rem;
-    overflow: hidden;
-    background: linear-gradient(#0a0a08, #33332a);
-    border: 4px solid var(--ink);
-    border-bottom: 0;
-    border-radius: 1.5rem 1.5rem 0 0;
-    box-shadow: 0 0 0 0.5rem #1f3db8;
-  }
-
-  /* A flap of clear plastic you would push with your hand. */
-  .flap {
-    display: block;
-    height: 46%;
-    background: linear-gradient(112deg, transparent 58%, rgb(255 255 255 / 0.25) 58% 66%, transparent 66% 70%, rgb(255 255 255 / 0.25) 70% 72%, transparent 72%),
-      rgb(169 214 234 / 0.28);
-    border-bottom: 4px solid rgb(207 234 245 / 0.75);
-  }
-
-  /* ---- what came out ---- */
-  .area {
-    min-width: 0;
-    padding: 2rem clamp(1.5rem, 5vw, 5rem) 3rem;
-    align-self: center;
-  }
-  .shelf {
-    max-width: 47rem;
-    margin: 1.25rem auto 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.625rem;
-  }
-  .shelf button,
-  .again img {
-    width: 3.25rem;
-    height: 3.25rem;
-    border-radius: 50%;
-    border: 3px solid var(--ink);
-    overflow: hidden;
-    background: #fffaf0;
-  }
-  .shelf button {
-    padding: 0;
-    transition: translate 0.15s;
-  }
-  .shelf button:hover {
-    translate: 0 -4px;
-  }
-  .shelf button:focus-visible,
-  .again:focus-visible {
-    outline: 3px solid var(--ink);
-    outline-offset: 3px;
-  }
-  .shelf img,
-  .again img {
-    display: block;
-    object-fit: cover;
-  }
-  .shelf img {
-    width: 100%;
-    height: 100%;
-  }
-  .slip {
-    max-width: 26rem;
-    margin-inline: auto;
-    padding: 1.5rem;
-    background: #fffaf0;
-    color: var(--ink);
-    line-height: 1.5;
-  }
-  .slip h1 {
-    margin-bottom: 0.5rem;
-    font-family: 'Dela Gothic One', 'Arial Black', sans-serif;
-    font-size: 1.75rem;
-    line-height: 1.1;
-  }
-  .slip button {
-    margin-top: 1rem;
-    padding: 0.75rem 1.25rem;
-    background: var(--body);
-    color: #fff;
-    border-radius: 0.5rem;
-  }
-
-  .flight {
-    position: fixed;
     inset: 0;
-    z-index: 30;
+    width: 100%;
+    height: 100%;
+    mix-blend-mode: multiply;
+  }
+  .light {
+    position: absolute;
+    z-index: 2;
+    inset: -7rem 0 auto;
+    height: 14rem;
+    opacity: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(transparent calc(50% - 3px), #fff calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 3px)),
+      linear-gradient(rgb(240 255 238 / 0), rgb(240 255 238 / 0.85) 50%, rgb(240 255 238 / 0));
+  }
+  .over {
+    position: relative;
+    min-width: 0;
     pointer-events: none;
   }
-  .egg {
+  .photo {
     position: absolute;
-    left: 0;
-    top: 0;
-    width: 100px;
-    height: 100px;
-    visibility: hidden;
+    height: auto;
+    max-width: none;
+    background: #fff;
+  }
+  .text {
+    font-size: 1rem;
+    line-height: 1.42;
+  }
+  .over.beside .text {
+    position: relative;
+    padding-bottom: 2rem;
+    column-gap: 1.75rem;
+  }
+  .text > *,
+  .notice > * {
+    pointer-events: auto;
+    user-select: text;
+  }
+  .text p + p {
+    margin-top: 0.7em;
+  }
+  h1 {
+    font-family: 'Dela Gothic One', 'Arial Black', sans-serif;
+    font-size: 1.25rem;
+    line-height: 1.15;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  .facts {
+    font-style: italic;
+  }
+  h1:not(.sr-only) + .facts {
+    margin-top: 0.25rem;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    break-inside: avoid;
+  }
+  .links a {
+    padding-block: 0.375rem;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+  .links a:hover {
+    background: var(--toner);
+    color: var(--paper);
   }
 
-  /* ---- held upright, you are looking straight into the machine ---- */
-  @media (max-width: 860px) and (orientation: portrait) {
-    .wall {
-      --dash: 6.75rem;
-      display: block;
-      background: linear-gradient(#cfeaf5, #a9d6ea);
-      padding-bottom: calc(var(--dash) + 3.75rem);
-    }
-    .machine {
-      position: static;
-      display: contents;
-    }
-    .sign,
-    .chute {
-      display: none;
-    }
-    .glass {
-      position: fixed;
-      inset: var(--header) 0 calc(var(--dash) - 0.5rem);
-      padding: 0;
-      border: 0;
-      border-radius: 0;
-      box-shadow: none;
-    }
-    .area {
-      position: relative;
-      z-index: 1;
-      padding: 1rem 0.875rem 0;
-      pointer-events: none;
-    }
-    .area > :global(*) {
-      pointer-events: auto;
-    }
-    .face {
-      position: fixed;
-      z-index: 20;
-      inset: auto 0 0;
-      height: var(--dash);
-      padding: 0 1rem;
-      grid-template-columns: 1fr auto 1fr;
-      border: 0;
-      border-top: 4px solid var(--ink);
-    }
-    .plate {
-      width: 8.25rem;
-      margin-top: -2.5rem;
-    }
-    .previous {
-      display: block;
-    }
-    .again {
-      display: grid;
-      justify-items: center;
-      gap: 0.125rem;
-      padding: 0;
-      background: none;
-      color: #fffaf0;
-      font-size: 0.875rem;
-    }
-    .counter {
-      justify-self: end;
-      text-align: center;
-    }
-    .of {
-      font-size: 0.875rem;
-    }
-    .shelf {
-      display: none;
+  .notice {
+    padding: clamp(1.25rem, 4vw, 3rem);
+    font-size: 1.125rem;
+    line-height: 1.5;
+  }
+  .notice h1 {
+    margin-bottom: 0.75rem;
+    font-size: clamp(3rem, 12vw, 9rem);
+    line-height: 0.95;
+  }
+  .notice button {
+    margin-top: 1.25rem;
+    padding: 0.875rem 1.25rem;
+    background: var(--toner);
+    color: var(--paper);
+  }
+  .warming {
+    font-family: 'Dela Gothic One', 'Arial Black', sans-serif;
+    animation: warm 1.4s steps(2) infinite;
+  }
+  @keyframes warm {
+    50% {
+      opacity: 0.3;
     }
   }
 
-  /* A phone on its side: the knob, a slice of the pile, and the leaflet. */
-  @media (max-height: 520px) and (orientation: landscape) {
-    .wall {
-      grid-template-columns: 13.5rem minmax(0, 1fr);
-    }
-    .machine {
-      margin-left: 1rem;
-      padding-top: 0.75rem;
-      grid-template-rows: minmax(0, 1fr) auto;
-    }
-    .sign,
-    .counter {
+  .panel {
+    position: fixed;
+    z-index: 20;
+    inset: auto 0 0;
+    height: var(--panel);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: stretch;
+    background: var(--toner);
+    color: var(--paper);
+  }
+  .panel p {
+    align-self: center;
+    padding-inline: 0.5rem;
+    font-size: 1rem;
+    white-space: nowrap;
+  }
+  @media (max-width: 370px) {
+    .panel p span {
       display: none;
     }
-    .face {
-      grid-template-columns: 1fr;
-      justify-items: center;
-      padding-top: 0.5rem;
+    .panel .back {
+      padding-inline: 1rem 0.5rem;
     }
-    .plate {
-      width: 6.5rem;
+  }
+  .panel button {
+    padding: 0 1.5rem;
+    background: none;
+    color: inherit;
+  }
+  .panel .another {
+    margin: 4px 0 4px 4px;
+    padding-inline: clamp(1.25rem, 3vw, 2.5rem);
+    background: var(--paper);
+    color: var(--toner);
+    font-family: 'Dela Gothic One', 'Arial Black', sans-serif;
+    font-size: clamp(1.125rem, 2vw, 1.5rem);
+  }
+  .panel button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .panel .another:not(:disabled):hover {
+    background: #fff;
+  }
+  .panel .another:not(:disabled):active {
+    background: var(--toner);
+    color: var(--paper);
+  }
+  .page button:focus-visible,
+  .links a:focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: -7px;
+  }
+
+  /* Upright, the flyer fills the screen and the reading matter follows under it. */
+  @media (max-aspect-ratio: 95/100) {
+    .page {
+      --poster: calc(100svh - var(--header) - var(--panel) - 4.25rem);
     }
-    .chute {
-      width: 100%;
-      height: 3.25rem;
-      margin-top: 0.5rem;
+    canvas {
+      height: calc(100% + 4.25rem);
     }
-    .area {
-      padding: 1rem 1.25rem 2rem;
+    .text {
+      margin-top: calc(var(--poster) + 1rem);
+      padding: 0 1rem 2rem;
+      max-width: 40rem;
+    }
+    .text h1 {
+      font-size: 1.375rem;
     }
   }
 </style>

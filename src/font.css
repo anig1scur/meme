@@ -42,7 +42,7 @@
   font-display: swap;
 }
 
-/* Capsule toy posters: the Random page. Latin, 全 and 種 only. */
+/* Wide and black, for the flyers of the Random page. Latin only. */
 @font-face {
   font-family: "Dela Gothic One";
   src: url("./assets/fonts/DelaGothicOne.woff2");

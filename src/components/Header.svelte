@@ -64,8 +64,9 @@
     inset: 0 0 auto;
     z-index: 50;
     height: var(--header);
-    background: #22c55e;
-    border-block: 3px solid #052e16;
+    /* A page can recolour the bar for as long as it is open. */
+    background: var(--bar, #22c55e);
+    border-block: 3px solid var(--bar-edge, #052e16);
     transition: transform 0.25s ease;
   }
   header.hidden-bar:not(:focus-within) {
@@ -88,7 +89,7 @@
     border-radius: 0.25rem;
     font-size: clamp(0.8125rem, 3.9vw, 1rem);
     line-height: 1;
-    color: #052e16;
+    color: var(--bar-text, #052e16);
     text-decoration: none;
     transition: background-color 0.15s ease;
   }
@@ -96,14 +97,14 @@
     background: rgb(255 255 255 / 0.25);
   }
   a.active {
-    background: #fef08a;
-    border-color: #166534;
-    color: #854d0e;
+    background: var(--bar-on, #fef08a);
+    border-color: var(--bar-on, #166534);
+    color: var(--bar-on-text, #854d0e);
     font-style: italic;
     animation: pop 0.3s ease-out;
   }
   a:focus-visible {
-    outline: 2px solid #052e16;
+    outline: 2px solid var(--bar-text, #052e16);
     outline-offset: 2px;
   }
   @keyframes pop {
